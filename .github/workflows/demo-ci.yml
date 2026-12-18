@@ -1,0 +1,50 @@
+name: Demo CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: demo-check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - run: node --test test/*.test.mjs
+      - if: startsWith(github.head_ref, 'goal/demo-')
+        run: node test/trim-proof.mjs "$PWD/demo/name.mjs"
+
+  review:
+    name: demo-review
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - if: startsWith(github.head_ref, 'goal/demo-')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git diff --name-only "$BASE_SHA"...HEAD)" = demo/name.mjs
+          test "$(cat demo/name.mjs)" = 'export const displayName = name => name.trim();'
+          printf 'Reviewed commit %s. Exact fixture patch, no other paths changed.\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+      - if: "!startsWith(github.head_ref, 'goal/demo-')"
+        run: node --check demo/run.mjs
