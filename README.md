@@ -16,4 +16,4 @@ A zero-model-cost example of Goal's issue-to-PR flow. The input is one dummy tri
 4. Use **Approve workflows to run** if GitHub asks. The review job runs after the check job and records the exact commit it checked. Both jobs start again on a new pushed commit.
 5. A human marks the draft ready, reviews it and can merge after the rules pass. Check the PR's GitHub activity for the approval and merge. Only one dummy issue can complete this fixture. A second issue after merge finds the fixture already fixed.
 
-For a local check, run `node --test test/gates.test.mjs`. The intentionally failing baseline proof is `node test/trim-proof.mjs "$PWD/demo/name.mjs"`. The fix PR makes that proof pass. The default-branch workflow keeps credentials in the publisher and passes an empty environment to the fixture test process.
+For a local check, run `node --test test/*.test.mjs`. The intentionally failing baseline proof is `node test/trim-proof.mjs "$PWD/demo/name.mjs"`. The fix PR makes that proof pass. The default-branch workflow keeps credentials in the publisher and passes an empty environment to the fixture test process.

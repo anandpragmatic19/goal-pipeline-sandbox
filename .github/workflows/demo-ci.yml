@@ -24,7 +24,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - run: node --test test/gates.test.mjs
+      - run: node --test test/*.test.mjs
       - if: startsWith(github.head_ref, 'goal/demo-')
         run: node test/trim-proof.mjs "$PWD/demo/name.mjs"
 
