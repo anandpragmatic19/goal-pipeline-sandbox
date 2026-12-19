@@ -1,1 +1,1 @@
-export const displayName = name => name;
+export const displayName = name => name.trim();
