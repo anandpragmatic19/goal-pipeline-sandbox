@@ -1,0 +1,30 @@
+import { createHash } from 'node:crypto';
+
+export const OWNER = 'anandpragmatic19';
+export const REPO = `${OWNER}/goal-pipeline-sandbox`;
+export const sha256 = text => createHash('sha256').update(text).digest('hex');
+export const fingerprint = (issue, base, plan = '') =>
+  sha256(JSON.stringify([issue.number, issue.title, issue.body, base, plan]));
+const human = user => user?.login === OWNER && user.type === 'User';
+
+export function approvalFor(issue, base, plan, comments) {
+  if (fingerprint(issue, base) !== plan.issueHash) return;
+  const posted = comments.find(comment => human(comment.user) && comment.body.trimEnd() === plan.body);
+  if (!posted) return;
+  return comments.find(comment => comment.id > posted.id && human(comment.user) &&
+    comment.created_at === comment.updated_at && comment.body.trim() === `/approve-plan ${plan.version}`);
+}
+
+export function candidateFiles(issue, result) {
+  if (!Number.isSafeInteger(issue) || issue < 1 || Object.keys(result).sort().join() !== 'source,test' ||
+      ![result.source, result.test].every(text => typeof text === 'string' && text.trim() && text.length <= 3000)) {
+    throw new Error('Expected only two short dummy fixture files.');
+  }
+  return { 'demo/name.mjs': result.source, [`test/real-${issue}.test.mjs`]: result.test };
+}
+
+export function checkedHead(pr, head, checks) {
+  return pr.draft && pr.head.sha === head && ['demo-check', 'demo-review'].every(name =>
+    checks.find(check => check.name === name && check.app?.slug === 'github-actions' &&
+      check.head_sha === head)?.conclusion === 'success');
+}
