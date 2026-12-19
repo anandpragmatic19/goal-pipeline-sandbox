@@ -178,6 +178,12 @@ function tick(issue) {
   }
   const pr = prs[0];
   if (pr.state !== 'open') return;
+  if (!pr.draft) {
+    if (!state.reviewPosted?.value) throw new Error('The PR was marked ready before the automated review.');
+    state.ready = pr.html_url;
+    save(path,state);
+    return;
+  }
   const runs = gh(`actions/workflows/demo-ci.yml/runs?event=pull_request&head_sha=${head}`).workflow_runs;
   const ci = runs.find(item=>item.head_sha===head && item.head_branch===branch);
   if (ci?.conclusion === 'action_required') {

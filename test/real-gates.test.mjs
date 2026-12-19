@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { approvalFor, candidateFiles, checkedHead, fingerprint, OWNER } from '../demo/real-gates.mjs';
 
-const issue = { number: 9, title: 'Agent demo: test', body: 'dummy' };
+const issue = { state: 'open', number: 9, title: 'Agent demo: test', body: 'dummy' };
 const human = { login: OWNER, type: 'User' };
 const base = 'b'.repeat(40);
 const hash = fingerprint(issue, base, 'Plan text');
@@ -12,6 +12,7 @@ const approval = { id: 11, body: `/approve-plan ${plan.version}`, user: human, c
 
 test('the exact current plan needs an unedited approval from the human owner', () => {
   assert.equal(approvalFor(issue, base, plan, [posted, approval]), approval);
+  assert.equal(approvalFor({ ...issue, state: 'closed' }, base, plan, [posted, approval]), undefined);
   assert.equal(approvalFor({ ...issue, body: 'changed' }, base, plan, [posted, approval]), undefined);
   assert.equal(approvalFor(issue, 'new base', plan, [posted, approval]), undefined);
   assert.equal(approvalFor(issue, base, plan, [posted, { ...approval, updated_at: 'later' }]), undefined);

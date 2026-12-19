@@ -8,7 +8,7 @@ export const fingerprint = (issue, base, plan = '') =>
 const human = user => user?.login === OWNER && user.type === 'User';
 
 export function approvalFor(issue, base, plan, comments) {
-  if (fingerprint(issue, base) !== plan.issueHash) return;
+  if (issue.state !== 'open' || fingerprint(issue, base) !== plan.issueHash) return;
   const posted = comments.find(comment => human(comment.user) && comment.body.trimEnd() === plan.body);
   if (!posted) return;
   return comments.find(comment => comment.id > posted.id && human(comment.user) &&
