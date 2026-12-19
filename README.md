@@ -17,3 +17,11 @@ A zero-model-cost example of Goal's issue-to-PR flow. The input is one dummy tri
 5. A human marks the draft ready, reviews it and can merge after the rules pass. Check the PR's GitHub activity for the approval and merge. Only one dummy issue can complete this fixture. A second issue after merge finds the fixture already fixed.
 
 For a local check, run `node --test test/*.test.mjs`. The intentionally failing baseline proof is `node test/trim-proof.mjs "$PWD/demo/name.mjs"`. The fix PR makes that proof pass. The default-branch workflow keeps credentials in the publisher and passes an empty environment to the fixture test process.
+
+## Real Claude and Codex
+
+Use the owner’s local Mac for included Claude and ChatGPT usage. Keep paid overage, paid credits, and automatic reload off. Confirm both accounts have available included usage before starting. The runner uses subscription login and makes at most one Claude planning call, one Codex coding call, and one Claude review call per report. It never retries a model automatically.
+
+The Mac needs Node.js, `gh`, Claude Code and Codex. From the HTTPS sandbox checkout at current `main`, run `node demo/real-runner.mjs --once` for a preview with no model calls. Run `node demo/real-runner.mjs --included-only --watch` to watch for work. It checks once per minute. Stop it with Ctrl-C. If it stops during an agent call, inspect the run record before retrying. Run records are under the checkout’s Git directory in `real-agent-demo/`.
+
+Open a dummy issue with a title starting **Agent demo:** and a small behavior change for `demo/name.mjs`. The runner posts Claude’s plan with an approval command. Post that exact command to start Codex. GitHub tests the new regression on both the original code and the fix. When CI passes, Claude reviews the exact commit and the runner marks the bot PR ready. Approve and merge through the protected branch on GitHub. No agent has an approving review or merge step.
