@@ -1,0 +1,44 @@
+name: Publish dummy fix 4
+on:
+  push:
+    branches: [codex/demo-4-publisher]
+permissions: {}
+concurrency:
+  group: goal-demo-publish-4
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'anandpragmatic19/goal-pipeline-sandbox' && github.actor == 'anandpragmatic19' && github.ref == 'refs/heads/codex/demo-4-publisher'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Open the pinned dummy fix as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_FIX: aaf49cfc5f73a44cd747047bcdac432a962d334d
+        run: |
+          set -euo pipefail
+          repo=repos/anandpragmatic19/goal-pipeline-sandbox
+          approval=$(gh api "$repo/issues/comments/7862808497" --jq '.user.login=="anandpragmatic19" and .user.type=="User" and .created_at==.updated_at and (.body|gsub("^\\s+|\\s+$";""))=="/approve-plan real-35fd0c62916b"')
+          test "$approval" = true
+          plan_hash=$(gh api "$repo/issues/comments/7862718386" --jq .body | node -e 'const c=require("node:crypto");const fs=require("node:fs");process.stdout.write(c.createHash("sha256").update(fs.readFileSync(0,"utf8").trimEnd()).digest("hex"))')
+          test "$plan_hash" = 922f1ab8a8eae2d2f17f272fc1b712da9bdb03ef76acee793bc4d1670ea9ac60
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = 5cc3276c6778fbd543986b34df2fac146823cf71
+          test "$(gh api "$repo/git/ref/heads/codex/demo-4-fix" --jq .object.sha)" = "$APPROVED_FIX"
+          existing=$(gh api "$repo/pulls?state=all&head=anandpragmatic19:codex/demo-4-fix&base=main" --jq length)
+          if test "$existing" -eq 0; then
+            cat > "$RUNNER_TEMP/goal-demo-pr.md" <<'PR_BODY'
+          Closes #4
+
+          [Claude plan](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/4#issuecomment-7862718386) · [Human plan approval](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/4#issuecomment-7862808497)
+
+          Codex added a one-line fallback for null and undefined and a regression test. Both missing-name cases failed on the base commit. All seven tests and the original trim regression passed with the fix.
+
+          This stays draft until CI and a separate Claude review pass on the same commit. A human code owner must approve before merging.
+          PR_BODY
+            gh api --method POST "$repo/pulls" -f title='Demo: handle a missing display name' -f head=codex/demo-4-fix -f base=main -F draft=true -F body=@"$RUNNER_TEMP/goal-demo-pr.md" --jq .html_url
+          fi
