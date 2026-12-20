@@ -1,1 +1,1 @@
-export const displayName = name => (name ?? '').trim();
+export const displayName = name => (typeof name === 'string' ? name.trim() : '');
