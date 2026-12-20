@@ -1,0 +1,93 @@
+name: Real agent demo publisher
+on:
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Dummy issue number
+        required: true
+      branch:
+        description: Exact fix branch
+        required: true
+      base:
+        description: Approved main commit
+        required: true
+      head:
+        description: Exact fix commit
+        required: true
+      plan:
+        description: Plan comment ID
+        required: true
+      plan_digest:
+        description: SHA-256 of the exact plan comment
+        required: true
+      approval:
+        description: Human approval comment ID
+        required: true
+permissions: {}
+concurrency:
+  group: real-agent-publish-${{ inputs.issue }}
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.repository == 'anandpragmatic19/goal-pipeline-sandbox' && github.actor == 'anandpragmatic19' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Verify the pinned plan and open a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.issue }}
+          BRANCH: ${{ inputs.branch }}
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+          PLAN: ${{ inputs.plan }}
+          PLAN_DIGEST: ${{ inputs.plan_digest }}
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          set -euo pipefail
+          repo=repos/anandpragmatic19/goal-pipeline-sandbox
+          [[ "$NUMBER" =~ ^[1-9][0-9]*$ && "$PLAN" =~ ^[1-9][0-9]*$ && "$APPROVAL" =~ ^[1-9][0-9]*$ ]]
+          [[ "$BASE" =~ ^[a-f0-9]{40}$ && "$HEAD" =~ ^[a-f0-9]{40}$ && "$PLAN_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$BRANCH" =~ ^goal/real-$NUMBER-[a-f0-9]{12}$ ]]
+          test "$APPROVAL" -gt "$PLAN"
+          test "$(gh api "$repo/git/ref/heads/main" --jq .object.sha)" = "$BASE"
+          test "$(gh api "$repo/git/ref/heads/$BRANCH" --jq .object.sha)" = "$HEAD"
+          export ISSUE_API="https://api.github.com/$repo/issues/$NUMBER"
+          export VERSION="real-${BRANCH##*-}"
+          gh api "$repo/issues/$NUMBER" > "$RUNNER_TEMP/issue.json"
+          gh api "$repo/issues/comments/$PLAN" > "$RUNNER_TEMP/plan.json"
+          gh api "$repo/issues/comments/$APPROVAL" > "$RUNNER_TEMP/approval.json"
+          gh api "$repo/compare/$BASE...$HEAD" > "$RUNNER_TEMP/diff.json"
+          node <<'JS'
+          const assert = require('node:assert/strict');
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const e = process.env;
+          const read = name => JSON.parse(fs.readFileSync(e.RUNNER_TEMP + '/' + name + '.json'));
+          const [issue, plan, approval, diff] = ['issue','plan','approval','diff'].map(read);
+          const owner = user => user.login === 'anandpragmatic19' && user.type === 'User';
+          const hash = text => createHash('sha256').update(text).digest('hex');
+          assert.ok([issue,plan,approval].every(item=>owner(item.user)));
+          assert.ok(issue.state==='open' && issue.title.startsWith('Agent demo: '));
+          assert.equal(plan.issue_url,e.ISSUE_API);
+          assert.equal(approval.issue_url,e.ISSUE_API);
+          assert.equal(approval.created_at,approval.updated_at);
+          assert.equal(approval.body.trim(),'/approve-plan '+e.VERSION);
+          assert.equal(hash(plan.body.trimEnd()),e.PLAN_DIGEST);
+          assert.ok(plan.body.includes('## Claude plan '+e.VERSION+'\n'));
+          const issueHash = hash(JSON.stringify([issue.number,issue.title,issue.body,e.BASE,'']));
+          assert.ok(plan.body.startsWith('<!-- goal-real-auto ') && plan.body.includes('issue='+issueHash+' -->'));
+          assert.equal(diff.ahead_by,1);
+          assert.equal(diff.behind_by,0);
+          assert.deepEqual(diff.files.map(file=>[file.filename,file.status]).sort(),
+            [['demo/name.mjs','modified'],['test/real-'+e.NUMBER+'.test.mjs','added']]);
+          JS
+          count=$(gh api "$repo/pulls?state=all&head=anandpragmatic19:$BRANCH&base=main" --jq length)
+          if test "$count" -eq 0; then
+            printf 'Closes #%s\n\n[Claude plan](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/%s#issuecomment-%s) · [Human plan approval](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/%s#issuecomment-%s)\n\nCodex produced the fixture patch and regression. This draft waits for CI, Claude review, and separate human code-owner approval.\n' "$NUMBER" "$NUMBER" "$PLAN" "$NUMBER" "$APPROVAL" > "$RUNNER_TEMP/real-pr.md"
+            gh api --method POST "$repo/pulls" -f title="Agent demo fix #$NUMBER" -f head="$BRANCH" -f base=main -F draft=true -F body=@"$RUNNER_TEMP/real-pr.md" --jq .html_url
+          fi

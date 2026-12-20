@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { approvalFor, candidateFiles, checkedHead, fingerprint, OWNER } from '../demo/real-gates.mjs';
+
+const issue = { state: 'open', number: 9, title: 'Agent demo: test', body: 'dummy' };
+const human = { login: OWNER, type: 'User' };
+const base = 'b'.repeat(40);
+const hash = fingerprint(issue, base, 'Plan text');
+const plan = { base, issueHash: fingerprint(issue, base), hash, version: `real-${hash.slice(0, 12)}`, body: 'Exact plan comment' };
+const posted = { id: 10, body: plan.body, user: human };
+const approval = { id: 11, body: `/approve-plan ${plan.version}`, user: human, created_at: 'now', updated_at: 'now' };
+
+test('the exact current plan needs an unedited approval from the human owner', () => {
+  assert.equal(approvalFor(issue, base, plan, [posted, approval]), approval);
+  assert.equal(approvalFor({ ...issue, state: 'closed' }, base, plan, [posted, approval]), undefined);
+  assert.equal(approvalFor({ ...issue, body: 'changed' }, base, plan, [posted, approval]), undefined);
+  assert.equal(approvalFor(issue, 'new base', plan, [posted, approval]), undefined);
+  assert.equal(approvalFor(issue, base, plan, [posted, { ...approval, updated_at: 'later' }]), undefined);
+  assert.equal(approvalFor(issue, base, plan, [posted, { ...approval, user: { ...human, type: 'Bot' } }]), undefined);
+  assert.equal(approvalFor(issue, base, plan, [{ ...posted, body: 'edited' }, approval]), undefined);
+});
+
+test('the agent result can produce only the dummy formatter and its regression', () => {
+  assert.deepEqual(Object.keys(candidateFiles(9, { source: 'source', test: 'test' })), ['demo/name.mjs', 'test/real-9.test.mjs']);
+  assert.throws(() => candidateFiles(9, { source: 'source', test: 'test', '.github/extra': 'bad' }));
+  assert.throws(() => candidateFiles(9, { source: '', test: 'test' }));
+});
+
+test('the two required checks must pass on the unchanged PR head', () => {
+  const head = 'a'.repeat(40);
+  const checks = ['demo-check', 'demo-review'].map(name=>({ name, head_sha: head, conclusion: 'success', app: { slug: 'github-actions' } }));
+  assert.equal(checkedHead({ head: { sha: head }, draft: true }, head, checks), true);
+  assert.equal(checkedHead({ head: { sha: 'new' }, draft: true }, head, checks), false);
+  assert.equal(checkedHead({ head: { sha: head }, draft: true }, head, [checks[0], { ...checks[1], conclusion: 'skipped' }]), false);
+});

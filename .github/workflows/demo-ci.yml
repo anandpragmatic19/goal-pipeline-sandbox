@@ -28,6 +28,27 @@ jobs:
       - if: startsWith(github.head_ref, 'goal/demo-')
         run: node test/trim-proof.mjs "$PWD/demo/name.mjs"
 
+      - if: startsWith(github.head_ref, 'goal/real-')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_BRANCH" in goal/real-*) ;; *) exit 1 ;; esac
+          suffix=${HEAD_BRANCH#goal/real-}
+          number=${suffix%%-*}
+          [[ "$number" =~ ^[0-9]+$ ]]
+          git fetch --depth=1 origin "$BASE_SHA"
+          mkdir -p "$RUNNER_TEMP/goal-red/demo" "$RUNNER_TEMP/goal-red/test"
+          git show "$BASE_SHA:demo/name.mjs" > "$RUNNER_TEMP/goal-red/demo/name.mjs"
+          cp "test/real-$number.test.mjs" "$RUNNER_TEMP/goal-red/test/"
+          if node --test "$RUNNER_TEMP/goal-red/test/real-$number.test.mjs" > "$RUNNER_TEMP/goal-red.log" 2>&1; then
+            echo 'New regression unexpectedly passed on the base commit.'
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/goal-red.log"
+          grep -Eq 'AssertionError|TypeError' "$RUNNER_TEMP/goal-red.log"
+          node test/trim-proof.mjs "$PWD/demo/name.mjs"
+
   review:
     name: demo-review
     needs: check
