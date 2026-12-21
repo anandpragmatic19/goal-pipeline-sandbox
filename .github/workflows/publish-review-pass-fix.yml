@@ -1,0 +1,25 @@
+name: Publish watcher verdict fix
+on:
+  push:
+    branches: [codex/review-pass-setup-publisher]
+permissions: {}
+jobs:
+  draft:
+    if: github.repository == 'anandpragmatic19/goal-pipeline-sandbox' && github.actor == 'anandpragmatic19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Open only the pinned maintenance PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=repos/anandpragmatic19/goal-pipeline-sandbox
+          branch=codex/accept-claude-pass-explanation
+          test "$(gh api "$repo/git/ref/heads/$branch" --jq .object.sha)" = fd372319b1c68001ddb6dc2ae2af1f90647bf336
+          if test "$(gh api "$repo/pulls?state=all&head=anandpragmatic19:$branch&base=main" --jq length)" -eq 0; then
+            gh api --method POST "$repo/pulls" -f title='Accept Claude PASS verdicts with an explanation' -f head="$branch" -f base=main -F draft=true -f body='The watcher accepts an explicit PASS on its own first line followed by an explanation, as seen on #14. Tests cover the prior failure, blocked and ambiguous verdicts, and conflicting verdicts. Both human approval steps are preserved.' --jq .html_url
+          fi
