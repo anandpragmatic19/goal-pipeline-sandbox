@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { approvalFor, candidateFiles, checkedHead, fingerprint, OWNER } from '../demo/real-gates.mjs';
+import { approvalFor, candidateFiles, checkedHead, fingerprint, OWNER, reviewPassed } from '../demo/real-gates.mjs';
 
 const issue = { state: 'open', number: 9, title: 'Agent demo: test', body: 'dummy' };
 const human = { login: OWNER, type: 'User' };
@@ -32,4 +32,17 @@ test('the two required checks must pass on the unchanged PR head', () => {
   assert.equal(checkedHead({ head: { sha: head }, draft: true }, head, checks), true);
   assert.equal(checkedHead({ head: { sha: 'new' }, draft: true }, head, checks), false);
   assert.equal(checkedHead({ head: { sha: head }, draft: true }, head, [checks[0], { ...checks[1], conclusion: 'skipped' }]), false);
+});
+
+test('accepts an explicit PASS with a separate explanation', () => {
+  assert.equal(reviewPassed('PASS'), true);
+  assert.equal(reviewPassed('PASS\n\nThe diff matches the plan. I did not run CI.'), true);
+  assert.equal(reviewPassed('  PASS  \r\nThe regression is covered.'), true);
+});
+
+test('does not pass a blocked, ambiguous, or conflicting review', () => {
+  assert.equal(reviewPassed('BLOCKED\nThe regression misses the boundary.'), false);
+  assert.equal(reviewPassed('Tests PASS, but the patch has a bug.'), false);
+  assert.equal(reviewPassed('PASS\n\nBLOCKED: the result is incorrect.'), false);
+  assert.equal(reviewPassed(''), false);
 });

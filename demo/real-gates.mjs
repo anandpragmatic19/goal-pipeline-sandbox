@@ -28,3 +28,8 @@ export function checkedHead(pr, head, checks) {
     checks.find(check => check.name === name && check.app?.slug === 'github-actions' &&
       check.head_sha === head)?.conclusion === 'success');
 }
+
+export function reviewPassed(text) {
+  const [verdict, ...details] = text.trim().split(/\r?\n/);
+  return verdict.trim() === 'PASS' && details.every(line => !/^\s*(?:\*\*)?BLOCKED\b/.test(line));
+}
