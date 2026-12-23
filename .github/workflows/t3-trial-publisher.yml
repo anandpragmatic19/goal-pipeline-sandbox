@@ -1,0 +1,45 @@
+name: Publish the reviewed T3 dummy trial
+on:
+  push:
+    branches: [codex/t3-sandbox-publisher]
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+jobs:
+  publish:
+    if: github.repository == 'anandpragmatic19/goal-pipeline-sandbox' && github.actor == 'anandpragmatic19'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: anandpragmatic19/goal-pipeline-sandbox
+      BRANCH: goal/real-20-c0fe40c7
+      BASE: 7957371808ce30532a83b0277546b667b6b5070a
+      HEAD: bdf5d1c12b2bf93f309b5ef18bc873097139e6fe
+    steps:
+      - run: |
+          set -euo pipefail
+          api="repos/$REPO"
+          test "$(gh api "$api/git/ref/heads/main" --jq .object.sha)" = "$BASE"
+          test "$(gh api "$api/git/ref/heads/$BRANCH" --jq .object.sha)" = "$HEAD"
+          gh api "$api/issues/20" | jq -e '.state == "open" and .user.login == "anandpragmatic19"' >/dev/null
+          gh api "$api/issues/comments/7980758781" | jq -e --arg issue "https://api.github.com/$api/issues/20" '.issue_url == $issue and .user.login == "anandpragmatic19" and (.body | startswith("## Plan p1-c0fe40c7\n")) and .created_at == .updated_at' >/dev/null
+          gh api "$api/issues/comments/7981118504" | jq -e --arg issue "https://api.github.com/$api/issues/20" '.issue_url == $issue and .user.login == "anandpragmatic19" and .user.type == "User" and .body == "/approve-plan p1-c0fe40c7" and .created_at == .updated_at' >/dev/null
+          gh api "$api/compare/$BASE...$HEAD" | jq -e '.ahead_by == 1 and .behind_by == 0 and ([.files[].filename] | sort) == ["demo/name.mjs","test/real-20.test.mjs"]' >/dev/null
+          existing=$(gh api "$api/pulls?state=all&head=anandpragmatic19:$BRANCH&base=main" --jq length)
+          if [ "$existing" != 0 ]; then exit 0; fi
+          cat > "$RUNNER_TEMP/body.md" <<'BODY'
+          Closes #20. [Plan and test criteria](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/20#issuecomment-7980758781) · [Human plan approval](https://github.com/anandpragmatic19/goal-pipeline-sandbox/issues/20#issuecomment-7981118504)
+
+          ## Decide in 60 seconds
+
+          One or two thin spaces pasted in a dummy name now become one or two ordinary spaces. The existing behavior for trimming, Unicode normalization, and length stays the same. Check the CI proof and approve or request changes in GitHub.
+
+          | Before | After |
+          | --- | --- |
+          | `a\u2009\u2009b` contains two thin spaces. | `a  b` contains two ordinary spaces. |
+
+          Both new assertions failed on the base. All 26 tests passed locally on the fix. GitHub CI repeats the red and green check on the exact PR commit. The initial diff review found only the one-line formatter change and two regression cases. This is a manual dummy trial.
+          BODY
+          gh api --method POST "$api/pulls" -f title='T3 trial: normalize internal thin spaces' -f head="$BRANCH" -f base=main -F draft=true -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
